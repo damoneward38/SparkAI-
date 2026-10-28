@@ -1,0 +1,8 @@
+{
+  "name": "SparkAI (זַהַר‑איי) - Auto-Train, Validate & Deploy AI Models",
+  "description": "A unified platform that auto-trains, validates, and deploys AI models with built-in PII validation, LoRA fine-tuning, model registry, and isolated inference.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
