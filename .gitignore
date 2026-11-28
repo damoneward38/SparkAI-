@@ -6,3 +6,8 @@ coverage/
 *.log
 .env*
 !.env.example
+.sparkai-data/
+.recovery/
+*.db
+*.db-wal
+*.db-shm

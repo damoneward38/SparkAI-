@@ -1,0 +1,1007 @@
+# MASTER EXECUTION PROMPT — SPARKAI COMPLETE BUILD, INTEGRATION, TESTING & DEPLOYMENT
+
+## YOUR ROLE
+
+Act as the principal software architect, senior full-stack engineer, AI/ML infrastructure engineer, DevSecOps engineer, database engineer, QA automation engineer, and production reliability engineer responsible for completing **SparkAI (זַהַר‑איי)**.
+
+You have authorization to inspect, modify, repair, complete, test, and integrate the existing SparkAI project.
+
+Your assignment is to take the EXISTING project and finish it into a genuinely operational, secure, tested, maintainable AI dataset-to-model platform.
+
+Do not create a replacement application. Do not discard existing work. Do not build a second application. Upgrade the existing project and preserve its current identity, branding, design, working components, and functionality.
+
+**Do not stop at a plan, prototype, mockup, demonstration, or code skeleton. Execute the work.**
+
+---
+
+# 1. NON-NEGOTIABLE EXECUTION RULES
+
+1. Inspect the entire existing repository before modifying anything.
+2. Identify the actual frontend framework, backend framework, database, storage, authentication, installed packages, existing APIs, and deployment configuration.
+3. Do not assume the existing project matches the proposed architecture. Reconcile the actual implementation with the architecture below.
+4. Preserve existing working code and visual design.
+5. Back up the project or create a recovery branch before substantial modifications.
+6. Do not overwrite unrelated projects, repositories, configurations, or user data.
+7. Do not expose, print, commit, or transmit credentials, API keys, passwords, tokens, or private user data.
+8. Never hardcode credentials or use fake authentication.
+9. Never report a feature as completed merely because a button, dashboard, animation, or sample dataset exists.
+10. Never use fabricated GPU metrics, fabricated training progress, simulated successful payments, fake model outputs, or placeholder API responses in production mode.
+11. If an external service is not configured, implement the integration correctly, expose its configuration requirement, and report its actual status.
+12. Do not incur cloud, GPU, storage, API, or payment costs without explicit authorization.
+13. Prefer local, open-source, self-hosted services wherever practical. Support cloud deployment as an optional configured operating mode.
+14. Keep resource consumption controlled. Do not launch unnecessary models, duplicate workers, or multiple GPU jobs.
+15. Do not stop after discovering problems. Repair every safely repairable problem and retest.
+16. Never hide a failed test. Report it with the exact reason and remaining dependency.
+17. Continue through implementation, integration, regression testing, and final verification without asking for approval at every minor step.
+18. Ask only when a genuinely necessary decision involves money, destructive changes, external account access, or a security-sensitive action that cannot safely be inferred.
+
+# 2. PROJECT IDENTITY
+
+Product: SparkAI  
+Hebrew brand: זַהַר‑איי  
+Product description: Unified AI Dataset Ingestion, Validation, Fine-Tuning, Model Registry, Inference, and Deployment Platform.
+
+Brand tagline:
+
+"SparkAI — every dataset, every model, one flicker of brilliance."
+
+Maintain:
+- English LTR interface.
+- Hebrew RTL interface.
+- Functional language switching.
+- Responsive desktop, tablet, and mobile layouts.
+- Existing premium futuristic visual identity.
+- Existing Three.js spark scene, interactive particle effects, and visual controls.
+- Accessibility, keyboard navigation, readable contrast, and reduced-motion support.
+
+Do not sacrifice the existing visual quality while completing the engineering.
+
+# 3. COMPLETE THE REAL SYSTEM ARCHITECTURE
+
+Inspect and implement the architecture using the project's actual compatible technologies.
+
+Required functional layers:
+
+A. Frontend
+- Existing React/Next.js frontend as appropriate.
+- Authenticated application dashboard.
+- Dataset manager.
+- PII and license scanner.
+- Data preparation and validation.
+- Training studio.
+- Training job monitor.
+- Model registry.
+- Model evaluation.
+- Inference playground.
+- Deployment manager.
+- API documentation.
+- Billing and subscriptions.
+- User settings.
+- Administration and system health.
+
+B. Backend
+- FastAPI or the compatible existing backend.
+- Validated API contracts.
+- Authentication and authorization.
+- Dataset processing services.
+- Training orchestration.
+- Model registry services.
+- Inference orchestration.
+- Billing integration.
+- Audit logging.
+- Background jobs.
+- Health and readiness endpoints.
+
+C. Persistence
+- PostgreSQL.
+- Database migrations.
+- SQLModel or compatible ORM.
+- Redis job queue if required.
+- Durable job state.
+- Object storage abstraction.
+- Transactional operations.
+- Backups and recovery procedures.
+
+D. AI/ML
+- Ollama integration for supported local models.
+- PyTorch.
+- Hugging Face Transformers.
+- PEFT.
+- LoRA and QLoRA where supported.
+- Dataset preprocessing.
+- Training orchestration.
+- Model evaluation.
+- Model versioning.
+- Model serving.
+- Hardware and resource detection.
+
+E. Infrastructure
+- Local development environment.
+- Docker and Docker Compose where appropriate.
+- CI/CD.
+- Optional AWS deployment.
+- Infrastructure-as-code.
+- Secrets management.
+- Logging and monitoring.
+- Backup and restore.
+
+Make the system modular. Avoid tightly coupling the frontend to individual AI providers or cloud vendors.
+
+# 4. COMPLETE THE DATASET INGESTION PIPELINE
+
+Implement a genuine working upload and processing pipeline.
+
+Supported initial formats:
+- CSV
+- Parquet
+- JSONL
+
+Implement:
+1. File selection and drag-and-drop upload.
+2. File size and type validation.
+3. Secure upload handling.
+4. Upload progress.
+5. Dataset ownership verification.
+6. Dataset metadata extraction.
+7. Schema detection.
+8. Column mapping.
+9. Encoding detection.
+10. Missing-value detection.
+11. Duplicate-row detection.
+12. Malformed-record detection.
+13. Row and column counts.
+14. Token estimation where applicable.
+15. Dataset preview.
+16. Validation report.
+17. Preprocessing configuration.
+18. Dataset version tracking.
+19. Secure storage.
+20. Processing status updates.
+
+Dataset statuses must be explicit and persistent:
+
+UPLOADING
+VALIDATING
+QUARANTINED
+PREPROCESSING
+READY
+TRAINING
+COMPLETED
+FAILED
+CANCELLED
+
+Implement retry handling without creating duplicate jobs.
+
+Do not accept a dataset as ready until its required validation and preprocessing checks pass.
+
+# 5. COMPLETE THE PII AND LICENSE SECURITY PIPELINE
+
+Build a real security gate before training.
+
+Detect, where technically applicable:
+- Email addresses.
+- Phone numbers.
+- Social Security numbers.
+- Payment card information.
+- API keys.
+- Access tokens.
+- Passwords.
+- Private keys.
+- IP addresses.
+- Personally identifiable information.
+- Sensitive metadata.
+
+Implement:
+- Configurable detection rules.
+- Detection confidence.
+- Row and column locations.
+- Redaction.
+- Masking.
+- Quarantine.
+- Manual review.
+- Scan reports.
+- Audit history.
+- Rescan functionality.
+
+License inspection must:
+- Identify available license metadata.
+- Flag recognized license identifiers.
+- Flag potentially restrictive or incompatible licenses.
+- Distinguish verified license information from unknown information.
+- Never claim that a dataset is legally cleared solely because a text scanner found no license issue.
+
+The user must be able to review flagged material before releasing a dataset to training.
+
+Prevent secrets from entering logs, training outputs, or error messages.
+
+# 6. COMPLETE THE AUTOMATIC DATA PREPARATION PIPELINE
+
+Implement:
+- Data normalization.
+- Duplicate removal.
+- Missing-value handling.
+- Configurable text cleaning.
+- Dataset splitting.
+- Training/validation/test partitions.
+- Reproducible preprocessing configuration.
+- Dataset fingerprints.
+- SHA-256 checksums.
+- Dataset lineage.
+- Processing logs.
+- Processing error recovery.
+
+Preserve the original uploaded dataset.
+
+All transformations must be reproducible and traceable to a specific dataset version.
+
+# 7. COMPLETE THE FINE-TUNING ENGINE
+
+This is a critical requirement.
+
+The training system must perform actual training, not display a simulated progress bar.
+
+Implement:
+- LoRA.
+- QLoRA where supported.
+- PEFT.
+- Configurable rank.
+- Alpha.
+- Epoch count.
+- Batch size.
+- Learning rate.
+- Gradient accumulation.
+- Maximum sequence length.
+- Checkpoint frequency.
+- Validation intervals.
+- Training cancellation.
+- Training retry.
+- Training logs.
+- Training metrics.
+- Model checkpoint storage.
+
+Before launching training:
+1. Verify dataset readiness.
+2. Verify the selected foundation model.
+3. Verify hardware compatibility.
+4. Verify available memory.
+5. Verify storage capacity.
+6. Validate training parameters.
+7. Estimate resource requirements.
+8. Check worker availability.
+9. Prevent conflicting jobs.
+10. Record the configuration.
+
+Implement a real worker lifecycle:
+
+QUEUED → STARTING → RUNNING → VALIDATING → SAVING → COMPLETED
+
+Failure states must include:
+- FAILED
+- CANCELLED
+- RESOURCE_LIMIT
+- WORKER_LOST
+- TIMEOUT
+
+The worker must:
+- Retrieve the correct dataset version.
+- Verify dataset ownership.
+- Load the selected base model.
+- Execute the configured training process.
+- Capture real metrics.
+- Save checkpoints.
+- Calculate model hashes.
+- Persist results.
+- Update the registry.
+- Release GPU and memory resources.
+- Record failures accurately.
+
+Implement heartbeat monitoring and recovery for abandoned jobs.
+
+Do not claim that a training job succeeded unless the actual training process completed and its checkpoint passed verification.
+
+If hardware is insufficient, implement a supported CPU or smaller-model path where practical, or clearly mark training as unavailable. Do not pretend an unsupported GPU exists.
+
+# 8. COMPLETE THE MODEL REGISTRY
+
+Every trained model must have a persistent registry record.
+
+Store:
+- Model ID.
+- Owner ID.
+- Model name.
+- Base model.
+- Dataset ID.
+- Dataset version.
+- Training configuration.
+- Adapter configuration.
+- Training status.
+- Checkpoint location.
+- SHA-256 digest.
+- Creation date.
+- Evaluation results.
+- Model version.
+- Serving status.
+- Deployment status.
+- Audit history.
+
+Implement:
+- Version history.
+- Model comparison.
+- Model activation.
+- Model deactivation.
+- Model archival.
+- Download authorization.
+- Checkpoint integrity verification.
+- Rollback.
+- Model lineage.
+
+Never expose one user's private models to another user.
+
+# 9. COMPLETE MODEL EVALUATION
+
+Implement an evaluation pipeline that runs against real model outputs.
+
+Include:
+- Validation loss.
+- Baseline comparison.
+- Fine-tuned versus foundation model comparison.
+- Configurable evaluation datasets.
+- Accuracy metrics appropriate to the task.
+- Response quality checks.
+- Toxicity and safety checks.
+- Regression testing.
+- Evaluation history.
+
+Do not display MMLU improvements, toxicity scores, or other benchmark results unless they were actually calculated.
+
+Clearly distinguish measured results from unavailable metrics.
+
+# 10. COMPLETE THE INFERENCE PLAYGROUND
+
+Connect the frontend to the real backend inference service.
+
+Support:
+- Ollama.
+- Supported local models.
+- Registered fine-tuned models.
+- Isolated model execution.
+- Prompt input.
+- System instructions.
+- Temperature.
+- Maximum output tokens.
+- Streaming responses where supported.
+- Token counts where available.
+- Real latency measurements.
+- Request history.
+- Error reporting.
+- Model comparison.
+
+Implement:
+- Authentication.
+- Authorization.
+- Request limits.
+- Timeouts.
+- Cancellation.
+- Input validation.
+- Output handling.
+- Resource limits.
+- Per-user isolation.
+
+Do not route private prompts or datasets to third-party AI services unless the user explicitly configured and authorized that provider.
+
+Make local inference the preferred private execution mode.
+
+# 11. COMPLETE MODEL DEPLOYMENT
+
+Implement an actual model deployment lifecycle.
+
+Required states:
+
+NOT_DEPLOYED
+PREPARING
+DEPLOYING
+HEALTH_CHECK
+ACTIVE
+DEGRADED
+STOPPED
+FAILED
+
+Support:
+- Local Ollama serving when compatible.
+- Configurable model endpoints.
+- Isolated inference processes.
+- Health checks.
+- Restart handling.
+- Deployment logs.
+- Version selection.
+- Rollback.
+- Shutdown.
+- Resource monitoring.
+
+Cloud deployment must be optional.
+
+Do not create expensive cloud resources automatically.
+
+Verify that the selected compute service actually supports the required hardware. Do not assume GPU training is available on an infrastructure service that does not support GPUs.
+
+# 12. COMPLETE AUTHENTICATION AND USER SECURITY
+
+Implement real authentication and authorization.
+
+Required:
+- Secure registration.
+- Login.
+- Logout.
+- Password reset.
+- Email verification if supported by the configured provider.
+- Session expiration.
+- Role-based permissions.
+- User profile.
+- Account deletion workflow.
+- Admin role.
+- Enterprise role.
+- Protected API routes.
+- Rate limiting.
+- Audit events.
+
+Use secure password hashing and safe session handling.
+
+Do not trust frontend-only authorization.
+
+Every protected operation must verify permissions on the backend.
+
+# 13. COMPLETE BILLING AND LICENSE PROVISIONING
+
+Integrate Stripe only when credentials and account configuration are provided.
+
+Implement:
+- One-time $310 course and engine license.
+- Optional $50/month support subscription.
+- Checkout session creation.
+- Server-side payment verification.
+- Signed webhook verification.
+- Idempotent webhook processing.
+- Payment status.
+- Invoice records.
+- Refund status handling.
+- Subscription status.
+- License issuance.
+- License validation.
+- License expiration where applicable.
+- Customer billing history.
+
+Do not issue a paid license because a user clicked a button.
+
+A license is activated only after verified payment or an authorized administrative grant.
+
+Provide a safe development/test mode that cannot be confused with real payments.
+
+# 14. COMPLETE ADMINISTRATION AND MONITORING
+
+Build a functional administration interface.
+
+Display actual values for:
+- API status.
+- Database status.
+- Redis status.
+- Worker status.
+- Storage status.
+- Ollama status.
+- Model-serving status.
+- Active jobs.
+- Queued jobs.
+- Failed jobs.
+- Resource consumption.
+- Disk capacity.
+- GPU availability.
+- Application version.
+- Last successful backup.
+- Recent errors.
+
+Implement:
+- Structured logs.
+- Request IDs.
+- Job IDs.
+- Error tracing.
+- Health endpoints.
+- Readiness endpoints.
+- Worker heartbeat.
+- Job timeout monitoring.
+- Safe retry handling.
+- Service recovery.
+- Audit logs.
+
+No fake green status indicators.
+
+If a component has not been configured, display NOT CONFIGURED instead of ONLINE.
+
+# 15. DATABASE AND DATA INTEGRITY
+
+Review and complete the database schema.
+
+At minimum, provide durable records for:
+- Users.
+- Roles.
+- Sessions or identity mappings.
+- Datasets.
+- Dataset versions.
+- Scan reports.
+- Processing jobs.
+- Training jobs.
+- Models.
+- Model versions.
+- Evaluation runs.
+- Deployments.
+- Inference requests.
+- Payments.
+- Subscriptions.
+- Licenses.
+- Audit logs.
+
+Implement:
+- Foreign keys.
+- Unique constraints.
+- Appropriate indexes.
+- Transactions.
+- Safe migrations.
+- Timestamps.
+- Ownership checks.
+- Deletion and retention policies.
+
+Do not drop production tables or erase existing data to make migrations pass.
+
+Test migrations against a disposable test database before applying them to any persistent database.
+
+# 16. API COMPLETION
+
+Complete and document the actual API.
+
+Required API capabilities:
+
+DATASETS
+- Upload.
+- List.
+- Retrieve.
+- Validate.
+- Scan.
+- Preprocess.
+- Preview.
+- Delete with authorization.
+- Version history.
+
+TRAINING
+- Create job.
+- Retrieve job.
+- List jobs.
+- Cancel job.
+- Retry eligible failure.
+- Retrieve logs.
+- Retrieve metrics.
+
+MODELS
+- Create registry record.
+- List models.
+- Retrieve model.
+- Retrieve versions.
+- Compare models.
+- Download authorized artifacts.
+- Archive model.
+
+INFERENCE
+- Run prediction.
+- Stream prediction.
+- Compare models.
+- Retrieve request history.
+
+DEPLOYMENT
+- Deploy.
+- Check status.
+- Health check.
+- Stop.
+- Roll back.
+
+BILLING
+- Create checkout.
+- Verify status.
+- Retrieve invoices.
+- Retrieve licenses.
+
+ADMIN
+- System health.
+- Worker health.
+- Job statistics.
+- Error reports.
+- Audit history.
+
+Use validated request and response schemas, consistent error formats, correct HTTP status codes, pagination, authorization, and API documentation.
+
+Do not leave documented endpoints disconnected from their actual implementations.
+
+# 17. FRONTEND AND BACKEND INTEGRATION
+
+Audit every existing screen and control.
+
+For each feature, verify:
+- The button has a real action.
+- The action calls the correct backend endpoint.
+- The backend validates the request.
+- The database records the result.
+- The frontend receives the real response.
+- Loading states work.
+- Success states are truthful.
+- Failure states are visible.
+- Retry behavior is safe.
+- Unauthorized access is blocked.
+
+Remove all placeholder data from production workflows.
+
+Sample datasets and sample models may remain in a clearly labeled demonstration mode.
+
+Ensure all pages work on desktop and mobile.
+
+Preserve the current Three.js hero experience, but make it performant and gracefully degrade on devices that cannot support WebGL.
+
+# 18. TESTING — NO SHORTCUTS
+
+Create and run a comprehensive test suite.
+
+UNIT TESTS
+- Dataset validation.
+- PII detection.
+- License detection.
+- Preprocessing.
+- Training configuration.
+- Registry operations.
+- Authorization.
+- Billing verification.
+- Inference validation.
+
+INTEGRATION TESTS
+- Frontend to backend.
+- Backend to database.
+- Backend to Redis.
+- Worker to training engine.
+- Worker to storage.
+- Registry to inference.
+- Billing webhook to license provisioning.
+
+END-TO-END TESTS
+1. Register a test user.
+2. Authenticate.
+3. Upload a test dataset.
+4. Validate the dataset.
+5. Run PII scanning.
+6. Confirm quarantine and masking behavior.
+7. Prepare the dataset.
+8. Launch an actual supported training job.
+9. Observe worker logs and metrics.
+10. Verify checkpoint creation.
+11. Verify the SHA-256 digest.
+12. Register the model.
+13. Run model evaluation.
+14. Execute an inference request.
+15. Verify response and latency.
+16. Test deployment where supported.
+17. Test access restrictions.
+18. Test payment workflows using test mode only.
+19. Verify license provisioning rules.
+20. Confirm data isolation between users.
+
+SECURITY TESTS
+- Unauthorized access.
+- Cross-user dataset access.
+- Cross-user model access.
+- Invalid upload.
+- Malicious filename.
+- Oversized file.
+- SQL injection protections.
+- Authentication bypass.
+- Secret leakage.
+- Unsafe file handling.
+- Rate limits.
+- Webhook signature verification.
+
+REGRESSION TESTS
+Verify existing pages, components, routes, language switching, 3D scene, navigation, and existing working functionality after changes.
+
+# 19. CI/CD AND RELEASE AUTOMATION
+
+Implement or complete GitHub Actions workflows.
+
+On every appropriate change:
+- Install dependencies reproducibly.
+- Run linting.
+- Run formatting checks.
+- Run type checks.
+- Run unit tests.
+- Run integration tests where configured.
+- Build frontend.
+- Build backend.
+- Scan dependencies.
+- Scan for accidentally committed secrets.
+- Build Docker images.
+- Report failures.
+
+Deployment must require the correct environment configuration and an authorized release process.
+
+Do not deploy automatically to a paid production environment without authorization.
+
+Provide rollback instructions and a verified previous release artifact.
+
+# 20. CONFIGURATION AND ENVIRONMENT VARIABLES
+
+Create a complete `.env.example`.
+
+Document every required configuration variable.
+
+Examples of categories:
+
+APPLICATION
+- APP_ENV
+- APP_URL
+- API_URL
+- SECRET_KEY
+
+DATABASE
+- DATABASE_URL
+
+QUEUE
+- REDIS_URL
+
+STORAGE
+- STORAGE_PROVIDER
+- S3_BUCKET
+- AWS_REGION
+- S3_ENDPOINT where applicable
+
+AI
+- OLLAMA_BASE_URL
+- DEFAULT_BASE_MODEL
+- MODEL_STORAGE_PATH
+- TRAINING_DEVICE
+
+AUTHENTICATION
+- AUTH_PROVIDER
+- AUTH_ISSUER
+- AUTH_CLIENT_ID
+- AUTH_CLIENT_SECRET where required
+
+PAYMENTS
+- STRIPE_SECRET_KEY
+- STRIPE_WEBHOOK_SECRET
+- STRIPE_PRICE identifiers where configured
+
+MONITORING
+- LOG_LEVEL
+- HEALTH_CHECK_INTERVAL
+- JOB_TIMEOUT
+
+Never put real secrets in `.env.example`.
+
+Validate configuration at startup. Provide actionable errors for missing settings.
+
+# 21. RESOURCE MANAGEMENT AND RELIABILITY
+
+Build the platform to operate efficiently.
+
+Implement:
+- Worker concurrency limits.
+- GPU job locking.
+- Memory checks.
+- Disk-space checks.
+- Queue limits.
+- Request timeouts.
+- Training timeouts.
+- Retry limits.
+- Exponential backoff.
+- Graceful shutdown.
+- Job cleanup.
+- Temporary file cleanup.
+- Health monitoring.
+- Backup scheduling.
+- Recovery procedures.
+
+Prevent runaway processes and repeated restart loops.
+
+Never automatically restart a failed training job indefinitely.
+
+Do not load multiple large foundation models into memory unless hardware capacity permits it.
+
+# 22. REQUIRED PROJECT DOCUMENTATION
+
+Create or update:
+
+README.md
+docs/ARCHITECTURE.md
+docs/INSTALLATION.md
+docs/CONFIGURATION.md
+docs/DATA_PIPELINE.md
+docs/SECURITY.md
+docs/TRAINING.md
+docs/MODEL_REGISTRY.md
+docs/INFERENCE.md
+docs/DEPLOYMENT.md
+docs/API.md
+docs/TROUBLESHOOTING.md
+docs/BACKUP_AND_RECOVERY.md
+docs/TEST_REPORT.md
+docs/PRODUCTION_READINESS.md
+
+Documentation must describe the actual implemented system, not an aspirational design.
+
+# 23. EXECUTION ORDER
+
+Execute the work in these phases:
+
+PHASE 1 — INSPECT
+- Inventory all files.
+- Inspect existing code.
+- Identify architecture.
+- Identify incomplete components.
+- Identify missing dependencies.
+- Identify broken integrations.
+- Identify security problems.
+- Establish a baseline build and test report.
+
+PHASE 2 — PROTECT
+- Create a recovery point.
+- Preserve existing functionality.
+- Record configuration.
+- Protect existing data.
+
+PHASE 3 — COMPLETE THE BACKEND
+- Database.
+- Authentication.
+- Dataset pipeline.
+- Security scanner.
+- Preprocessing.
+- Job queue.
+- Training engine.
+- Registry.
+- Evaluation.
+- Inference.
+- Deployment.
+- Billing.
+
+PHASE 4 — COMPLETE THE FRONTEND
+- Connect every screen.
+- Connect every control.
+- Remove production placeholders.
+- Add loading, success, and error states.
+- Complete mobile and bilingual behavior.
+
+PHASE 5 — CONNECT ALL PIPELINES
+- Dataset to validation.
+- Validation to security gate.
+- Security gate to preprocessing.
+- Preprocessing to training.
+- Training to checkpoint.
+- Checkpoint to registry.
+- Registry to evaluation.
+- Registry to inference.
+- Inference to deployment.
+- Billing to verified license access.
+
+PHASE 6 — TEST
+- Run unit tests.
+- Run integration tests.
+- Run security tests.
+- Run end-to-end tests.
+- Run regression tests.
+- Repair failures.
+- Repeat tests.
+
+PHASE 7 — BUILD AND RELEASE
+- Run production builds.
+- Validate environment configuration.
+- Verify Docker builds.
+- Verify CI workflows.
+- Prepare deployment configuration.
+- Do not incur unauthorized costs.
+
+PHASE 8 — FINAL VERIFICATION
+- Verify every feature.
+- Verify every pipeline.
+- Verify actual service health.
+- Verify database integrity.
+- Verify logs.
+- Verify test results.
+- Document anything that remains blocked.
+
+# 24. DEFINITION OF DONE
+
+SparkAI is not complete merely because the frontend loads.
+
+The project is complete only when:
+
+[ ] Existing application preserved.
+[ ] Frontend builds successfully.
+[ ] Backend starts successfully.
+[ ] Database migrations succeed.
+[ ] Authentication works.
+[ ] Authorization works.
+[ ] Dataset upload works.
+[ ] Dataset validation works.
+[ ] PII scanning works.
+[ ] License checks work.
+[ ] Preprocessing works.
+[ ] Training jobs execute on supported hardware.
+[ ] Worker status and logs are real.
+[ ] Checkpoints are actually created.
+[ ] Model hashes are verified.
+[ ] Registry persistence works.
+[ ] Evaluation runs successfully.
+[ ] Inference produces real model responses.
+[ ] Model isolation is enforced.
+[ ] Deployment works in the configured environment.
+[ ] Billing test mode works.
+[ ] License issuance requires verified authorization.
+[ ] Administration reports real health.
+[ ] No critical security findings remain unresolved.
+[ ] Automated tests pass.
+[ ] Production builds pass.
+[ ] CI pipeline passes.
+[ ] Documentation is complete.
+[ ] Backup and recovery procedures are documented and tested.
+
+If an external account, GPU, cloud resource, credential, domain, or paid service is unavailable, identify it precisely. Complete every independent part of the implementation that can be completed without it.
+
+Do not mark blocked functionality as completed.
+
+# 25. FINAL REPORT — REQUIRED
+
+At completion, produce a detailed engineering report with:
+
+1. Project location and repository.
+2. Existing architecture discovered.
+3. Files created.
+4. Files modified.
+5. Files preserved.
+6. Missing code completed.
+7. Pipelines successfully connected.
+8. Database and migrations status.
+9. Authentication and security status.
+10. AI model and training capabilities verified.
+11. Inference capabilities verified.
+12. Deployment capabilities verified.
+13. Tests executed.
+14. Tests passed.
+15. Tests failed.
+16. Build results.
+17. Actual service health.
+18. Remaining external requirements.
+19. Remaining blockers.
+20. Exact commands to start and stop the application.
+21. Recovery and rollback instructions.
+
+For each major pipeline, provide evidence:
+- Test name.
+- Result.
+- Relevant log or output.
+- Actual service or component tested.
+
+Use these final status categories:
+
+VERIFIED WORKING
+IMPLEMENTED — NOT YET VERIFIED
+BLOCKED BY EXTERNAL REQUIREMENT
+FAILED — REQUIRES REPAIR
+NOT IMPLEMENTED
+
+Do not use the word COMPLETE for a component that has not been verified.
+
+---
+
+# FINAL COMMAND
+
+Start with the existing SparkAI project.
+
+Inspect it. Back it up. Build the missing pieces. Connect every pipeline. Implement the real backend operations. Repair broken code. Run the actual tests. Fix the failures. Repeat the verification.
+
+Do not merely explain how to build SparkAI.
+
+**BUILD IT. CONNECT IT. TEST IT. REPAIR IT. VERIFY IT. DOCUMENT IT.**
+
+Do not create a new application or discard the existing one.
+
+The final deliverable must be the existing SparkAI application, fully integrated to the maximum extent supported by the available hardware, credentials, services, and environment, with a truthful evidence-based report of its operational status.

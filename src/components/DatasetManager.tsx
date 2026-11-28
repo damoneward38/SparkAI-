@@ -1,14 +1,35 @@
-import React, { useState } from 'react';
-import { DatasetRecord, PIIDetection, Language } from '../types';
-import { Database, UploadCloud, ShieldCheck, FileText, CheckCircle2, AlertTriangle, Eye, ArrowRight, Trash2 } from 'lucide-react';
-import { scanDataForPII, scanLicense } from '../data/sampleDatasets';
+import React, { useEffect, useState } from 'react';
+import { DatasetRecord, Language } from '../types';
+import { apiFetch } from '../lib/api';
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  Database,
+  Download,
+  RefreshCw,
+  ShieldCheck,
+  Trash2,
+  UploadCloud,
+} from 'lucide-react';
+import { DatasetValidationPanel } from './DatasetValidationPanel';
+
+interface DatasetTemplate {
+  id: string;
+  name: string;
+  format: 'csv' | 'jsonl';
+  description: string;
+  declaredLicense?: string;
+}
 
 interface DatasetManagerProps {
   datasets: DatasetRecord[];
   activeDatasetId: string;
   onSelectDataset: (id: string) => void;
   onUploadDataset: (newDataset: DatasetRecord) => void;
+  onDeleteDataset: (id: string) => void;
   onNavigateToPII: (datasetId: string) => void;
+  onNavigateToPrep: (datasetId: string) => void;
   onNavigateToTrain: (datasetId: string) => void;
   lang: Language;
 }
@@ -18,105 +39,134 @@ export const DatasetManager: React.FC<DatasetManagerProps> = ({
   activeDatasetId,
   onSelectDataset,
   onUploadDataset,
+  onDeleteDataset,
   onNavigateToPII,
+  onNavigateToPrep,
   onNavigateToTrain,
   lang,
 }) => {
   const isHe = lang === 'he';
   const [isUploadOpen, setIsUploadOpen] = useState(false);
-  const [selectedPreviewDataset, setSelectedPreviewDataset] = useState<DatasetRecord | null>(
-    datasets.find((d) => d.id === activeDatasetId) || datasets[0] || null
-  );
+  const [templates, setTemplates] = useState<DatasetTemplate[]>([]);
+  const [importingId, setImportingId] = useState<string | null>(null);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  // Form state for custom upload
   const [customName, setCustomName] = useState('');
+  const [customDescription, setCustomDescription] = useState('');
   const [customContent, setCustomContent] = useState('');
+  const [customContentBase64, setCustomContentBase64] = useState<string | null>(null);
   const [customFormat, setCustomFormat] = useState<'csv' | 'jsonl' | 'parquet'>('csv');
+  const [declaredLicense, setDeclaredLicense] = useState('');
+  const [uploading, setUploading] = useState(false);
 
-  const handleUploadSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!customName.trim() || !customContent.trim()) return;
+  const selectedPreviewDataset =
+    datasets.find((d) => d.id === activeDatasetId) || datasets[0] || null;
 
-    const detectedPii = scanDataForPII(customContent);
-    const detectedLicense = scanLicense(customContent);
-    const lines = customContent.trim().split('\n');
-    const header = lines[0] ? lines[0].split(',').map((h) => h.trim().replace(/"/g, '')) : ['text'];
-    const rowCount = Math.max(1, lines.length - 1);
-
-    const previewRows = lines.slice(1, 5).map((line, idx) => {
-      const parts = line.split(',');
-      const row: Record<string, string> = {};
-      header.forEach((h, hIdx) => {
-        row[h] = parts[hIdx]?.trim().replace(/"/g, '') || `Sample data ${idx + 1}`;
+  useEffect(() => {
+    apiFetch<{ templates: DatasetTemplate[] }>('/api/datasets/templates')
+      .then((res) => setTemplates(res.templates))
+      .catch(() => {
+        // non-fatal
       });
-      return row;
-    });
+  }, []);
 
-    const newDs: DatasetRecord = {
-      id: `ds-user-${Date.now()}`,
-      name: customName.endsWith(`.${customFormat}`) ? customName : `${customName}.${customFormat}`,
-      description: `User-provided ${customFormat.toUpperCase()} dataset uploaded via SparkAI ingest portal.`,
-      format: customFormat,
-      rowCount,
-      tokenCount: rowCount * 140,
-      sizeBytes: customContent.length,
-      location: `s3://sparkai-datasets/user-uploads/${customName}.${customFormat}`,
-      status: detectedPii.length > 0 ? 'validating' : 'prep',
-      createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
-      columns: header,
-      previewRows: previewRows.length > 0 ? previewRows : [{ content: customContent.slice(0, 80) }],
-      piiFindings: detectedPii,
-      license: detectedLicense,
-      sanitized: false,
-    };
-
-    onUploadDataset(newDs);
-    setSelectedPreviewDataset(newDs);
-    onSelectDataset(newDs.id);
-    setIsUploadOpen(false);
-    setCustomName('');
-    setCustomContent('');
+  const handleImportTemplate = async (templateId: string) => {
+    setErrorMsg(null);
+    setImportingId(templateId);
+    try {
+      const res = await apiFetch<{ dataset: DatasetRecord }>(
+        `/api/datasets/import-template/${templateId}`,
+        { method: 'POST' }
+      );
+      onUploadDataset(res.dataset);
+      onSelectDataset(res.dataset.id);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to import template.');
+    } finally {
+      setImportingId(null);
+    }
   };
 
-  const handleFileDrop = (e: React.DragEvent<HTMLDivElement>) => {
+  const handleUploadSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const file = e.dataTransfer.files[0];
-    if (file) {
-      setCustomName(file.name);
+    if (!customName.trim() || (!customContent.trim() && !customContentBase64)) return;
+    setUploading(true);
+    setErrorMsg(null);
+    try {
+      const res = await apiFetch<{ dataset: DatasetRecord }>('/api/datasets', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: customName.trim(),
+          description: customDescription.trim() || undefined,
+          format: customFormat,
+          content: customContentBase64 ? undefined : customContent,
+          contentBase64: customContentBase64 || undefined,
+          declaredLicense: declaredLicense.trim() || undefined,
+        }),
+      });
+      onUploadDataset(res.dataset);
+      onSelectDataset(res.dataset.id);
+      setIsUploadOpen(false);
+      setCustomName('');
+      setCustomDescription('');
+      setCustomContent('');
+      setCustomContentBase64(null);
+      setDeclaredLicense('');
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Dataset upload failed.');
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const readSelectedFile = (file: File) => {
+    setCustomName(file.name);
+    const lower = file.name.toLowerCase();
+    if (lower.endsWith('.jsonl')) setCustomFormat('jsonl');
+    else if (lower.endsWith('.parquet')) setCustomFormat('parquet');
+    else setCustomFormat('csv');
+
+    if (lower.endsWith('.parquet')) {
       const reader = new FileReader();
-      reader.onload = (event) => {
-        const text = event.target?.result as string;
-        setCustomContent(text || '');
+      reader.onload = (ev) => {
+        const arr = new Uint8Array(ev.target?.result as ArrayBuffer);
+        let bin = '';
+        for (let i = 0; i < arr.length; i++) bin += String.fromCharCode(arr[i]);
+        setCustomContentBase64(btoa(bin));
+        setCustomContent(`[Binary Parquet file: ${file.name} (${arr.length} bytes)]`);
+      };
+      reader.readAsArrayBuffer(file);
+    } else {
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        setCustomContentBase64(null);
+        setCustomContent((ev.target?.result as string) || '');
       };
       reader.readAsText(file);
     }
   };
 
-  const handleFileInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      setCustomName(file.name);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        const text = event.target?.result as string;
-        setCustomContent(text || '');
-      };
-      reader.readAsText(file);
+  const handleDelete = async (datasetId: string) => {
+    setErrorMsg(null);
+    try {
+      await apiFetch(`/api/datasets/${datasetId}`, { method: 'DELETE' });
+      onDeleteDataset(datasetId);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Delete failed.');
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Header and Actions */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-5">
         <div>
           <h2 className="text-xl font-bold text-white tracking-tight">
-            {isHe ? 'ניהול והעלאת מאגרי נתונים' : 'Dataset Repository & Ingest'}
+            {isHe ? 'ניהול והעלאת מאגרי נתונים' : 'Dataset Repository & Persisted Ingest'}
           </h2>
           <p className="text-sm text-neutral-400 mt-1">
             {isHe
-              ? 'טעינת קבצי CSV ו-Parquet, חילוץ סכמה אוטומטי, ובדיקת התאמה לכוונון LoRA.'
-              : 'Upload and verify training corpuses. Automatic tokenization, schema mapping, and license validation.'}
+              ? 'טעינת קבצי CSV, JSONL ו-Parquet (אימות קסם PAR1), אחסון אמיתי בשרת וסריקת PII אוטומטית.'
+              : 'Upload real CSV or JSONL corpuses to persistent server storage with RFC-4180 parsing, schema audit, and SHA-256 lineage.'}
           </p>
         </div>
         <button
@@ -128,110 +178,182 @@ export const DatasetManager: React.FC<DatasetManagerProps> = ({
         </button>
       </div>
 
-      {/* Dataset Grid List */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        {datasets.map((ds) => {
-          const isSelected = (selectedPreviewDataset?.id || activeDatasetId) === ds.id;
-          const hasPii = ds.piiFindings.length > 0 && !ds.sanitized;
+      {errorMsg && (
+        <div className="p-3 bg-rose-950/60 border border-rose-700 rounded-xl text-xs font-mono text-rose-200">
+          {errorMsg}
+        </div>
+      )}
 
-          return (
-            <div
-              key={ds.id}
-              onClick={() => {
-                setSelectedPreviewDataset(ds);
-                onSelectDataset(ds.id);
-              }}
-              className={`p-4 rounded-xl border transition-all cursor-pointer text-left relative ${
-                isSelected
-                  ? 'bg-neutral-900 border-amber-500/60 shadow-lg shadow-amber-500/5'
-                  : 'bg-neutral-900/60 border-neutral-800 hover:border-neutral-700'
-              }`}
-            >
-              <div className="flex items-start justify-between gap-2">
-                <div className="flex items-center gap-2 font-mono text-xs text-neutral-400">
-                  <Database className="w-3.5 h-3.5 text-amber-400 shrink-0" />
-                  <span className="uppercase font-semibold">{ds.format}</span>
-                  <span aria-hidden="true">·</span>
-                  <span className="tabular-nums">{(ds.rowCount).toLocaleString()} rows</span>
+      {/* Explicit Built-in Compliance & Training Templates */}
+      {templates.length > 0 && (
+        <div className="p-4 bg-neutral-900/70 border border-neutral-800 rounded-xl space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-mono uppercase text-neutral-400">
+              {isHe ? 'ייבוא מאגרי דוגמה אמיתיים למסד הנתונים שלך' : 'Import Built-in Test Datasets into Your Workspace'}
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {templates.map((tpl) => (
+              <div
+                key={tpl.id}
+                className="p-3 bg-neutral-950 border border-neutral-800 rounded-lg flex flex-col justify-between gap-2 text-xs font-mono"
+              >
+                <div>
+                  <div className="flex items-center justify-between text-amber-400 font-bold">
+                    <span className="truncate">{tpl.name}</span>
+                    <span className="uppercase text-[10px] text-neutral-400">{tpl.format}</span>
+                  </div>
+                  <p className="text-[11px] text-neutral-400 mt-1 leading-relaxed">{tpl.description}</p>
                 </div>
-                {hasPii ? (
-                  <span className="text-xs text-rose-400 font-mono inline-flex items-center gap-1">
-                    <AlertTriangle className="w-3 h-3" />
-                    <span>{ds.piiFindings.length} PII</span>
-                  </span>
-                ) : (
-                  <span className="text-xs text-emerald-400 font-mono inline-flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" />
-                    <span>{isHe ? 'מאומת' : 'Verified'}</span>
-                  </span>
-                )}
+                <button
+                  onClick={() => handleImportTemplate(tpl.id)}
+                  disabled={importingId === tpl.id}
+                  className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 text-[11px] font-semibold text-neutral-200 bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 rounded cursor-pointer"
+                >
+                  {importingId === tpl.id ? (
+                    <RefreshCw className="w-3 h-3 animate-spin" />
+                  ) : (
+                    <Download className="w-3 h-3 text-amber-400" />
+                  )}
+                  <span>{importingId === tpl.id ? 'Importing...' : 'Import Sample Dataset'}</span>
+                </button>
               </div>
+            ))}
+          </div>
+        </div>
+      )}
 
-              <h3 className="text-sm font-semibold text-white mt-2 truncate">{ds.name}</h3>
-              <p className="text-xs text-neutral-400 mt-1 line-clamp-2 leading-relaxed">
-                {ds.description}
-              </p>
+      {/* Dataset Grid List */}
+      {datasets.length === 0 ? (
+        <div className="p-10 bg-neutral-900/60 border border-neutral-800 rounded-xl text-center space-y-3">
+          <Database className="w-10 h-10 text-neutral-600 mx-auto" />
+          <h3 className="text-sm font-bold text-white font-mono">
+            {isHe ? 'אין מאגרי נתונים עדיין' : 'No Persisted Datasets in Your Workspace Yet'}
+          </h3>
+          <p className="text-xs text-neutral-400 font-mono max-w-md mx-auto">
+            Upload a CSV/JSONL file or import one of the built-in test corpuses above to start PII scanning, data preparation, and CPU LoRA training.
+          </p>
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {datasets.map((ds) => {
+            const isSelected = selectedPreviewDataset?.id === ds.id;
+            const hasHighPii = !ds.sanitized && ds.piiFindings.some((f) => f.severity === 'high');
 
-              {/* Quiet Metadata separator */}
-              <div className="mt-4 pt-3 border-t border-neutral-800/80 flex items-center justify-between text-xs text-neutral-400 font-mono">
-                <span>{(ds.tokenCount / 1000000).toFixed(1)}M tokens</span>
-                <span className="text-neutral-500">{ds.createdAt.slice(0, 10)}</span>
+            return (
+              <div
+                key={ds.id}
+                onClick={() => onSelectDataset(ds.id)}
+                className={`p-4 rounded-xl border transition-all cursor-pointer text-left relative ${
+                  isSelected
+                    ? 'bg-neutral-900 border-amber-500/60 shadow-lg shadow-amber-500/5'
+                    : 'bg-neutral-900/60 border-neutral-800 hover:border-neutral-700'
+                }`}
+              >
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex items-center gap-2 font-mono text-xs text-neutral-400">
+                    <Database className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    <span className="uppercase font-semibold">{ds.format}</span>
+                    <span aria-hidden="true">·</span>
+                    <span className="tabular-nums">{ds.rowCount.toLocaleString()} rows</span>
+                  </div>
+                  {ds.status === 'failed' ? (
+                    <span className="text-xs text-rose-400 font-mono">UNSUPPORTED / FAILED</span>
+                  ) : hasHighPii ? (
+                    <span className="text-xs text-rose-400 font-mono inline-flex items-center gap-1">
+                      <AlertTriangle className="w-3 h-3" />
+                      <span>QUARANTINED ({ds.piiFindings.length})</span>
+                    </span>
+                  ) : (
+                    <span className="text-xs text-emerald-400 font-mono inline-flex items-center gap-1 uppercase">
+                      <CheckCircle2 className="w-3 h-3" />
+                      <span>{ds.status}</span>
+                    </span>
+                  )}
+                </div>
+
+                <h3 className="text-sm font-semibold text-white mt-2 truncate">{ds.name}</h3>
+                <p className="text-xs text-neutral-400 mt-1 line-clamp-2 leading-relaxed">{ds.description}</p>
+
+                <div className="mt-4 pt-3 border-t border-neutral-800/80 flex items-center justify-between text-xs text-neutral-400 font-mono">
+                  <span>{ds.tokenCount.toLocaleString()} tokens</span>
+                  <div className="flex items-center gap-2">
+                    {ds.approvedForTraining && (
+                      <span className="px-1.5 py-0.5 text-[10px] font-bold bg-emerald-500/20 text-emerald-300 rounded">
+                        APPROVED
+                      </span>
+                    )}
+                    <span className="text-neutral-500">{ds.createdAt.slice(0, 10)}</span>
+                  </div>
+                </div>
               </div>
-            </div>
-          );
-        })}
-      </div>
+            );
+          })}
+        </div>
+      )}
 
       {/* Selected Dataset Detail Inspection Panel */}
       {selectedPreviewDataset && (
         <div className="bg-neutral-900/90 border border-neutral-800 rounded-xl p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-neutral-800 pb-3">
-            <div>
-              <div className="flex items-center gap-2 text-xs font-mono text-neutral-400">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 text-xs font-mono text-neutral-400 truncate">
                 <span>{selectedPreviewDataset.id}</span>
                 <span aria-hidden="true">·</span>
-                <span className="text-amber-400">{selectedPreviewDataset.location}</span>
+                <span className="text-amber-400 truncate">{selectedPreviewDataset.location}</span>
               </div>
-              <h3 className="text-base font-bold text-white mt-1">
-                {selectedPreviewDataset.name}
-              </h3>
+              <h3 className="text-base font-bold text-white mt-1">{selectedPreviewDataset.name}</h3>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                onClick={() => handleDelete(selectedPreviewDataset.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-rose-300 bg-rose-950/50 hover:bg-rose-900 border border-rose-800 rounded-md cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isHe ? 'מחק' : 'Delete'}</span>
+              </button>
+
               <button
                 onClick={() => onNavigateToPII(selectedPreviewDataset.id)}
                 className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 rounded-md transition-colors cursor-pointer"
               >
                 <ShieldCheck className="w-3.5 h-3.5 text-amber-400" />
-                <span>{isHe ? 'סריקת PII ורישיונות' : 'Scan PII & License'}</span>
+                <span>{isHe ? 'סריקת PII ורישוי' : '2. PII & License'}</span>
+              </button>
+
+              <button
+                onClick={() => onNavigateToPrep(selectedPreviewDataset.id)}
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-neutral-200 bg-neutral-800 hover:bg-neutral-700 border border-neutral-700 rounded-md transition-colors cursor-pointer"
+              >
+                <span>{isHe ? '3. הכנה ופיצול' : '3. Prep & Split'}</span>
               </button>
 
               <button
                 onClick={() => onNavigateToTrain(selectedPreviewDataset.id)}
                 className="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-neutral-950 bg-amber-400 hover:bg-amber-300 rounded-md transition-colors cursor-pointer"
               >
-                <span>{isHe ? 'התחל כוונון LoRA' : 'Configure LoRA Training'}</span>
+                <span>{isHe ? '4. אימון LoRA' : '4. Train LoRA'}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             </div>
           </div>
 
-          {/* Quick Metrics Strip */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
             <div className="p-3 bg-neutral-950/60 border border-neutral-800/80 rounded-lg">
-              <span className="text-xs text-neutral-500 font-mono uppercase">{isHe ? 'סך שורות' : 'Total Rows'}</span>
+              <span className="text-xs text-neutral-500 font-mono uppercase">{isHe ? 'שורות' : 'Total Rows'}</span>
               <p className="text-lg font-bold text-white font-mono tabular-nums">
                 {selectedPreviewDataset.rowCount.toLocaleString()}
               </p>
             </div>
             <div className="p-3 bg-neutral-950/60 border border-neutral-800/80 rounded-lg">
-              <span className="text-xs text-neutral-500 font-mono uppercase">{isHe ? 'סך טוקנים' : 'Est. Tokens'}</span>
+              <span className="text-xs text-neutral-500 font-mono uppercase">{isHe ? 'טוקנים משוערים' : 'Est. Tokens'}</span>
               <p className="text-lg font-bold text-amber-400 font-mono tabular-nums">
-                {(selectedPreviewDataset.tokenCount / 1000000).toFixed(2)}M
+                {selectedPreviewDataset.tokenCount.toLocaleString()}
               </p>
             </div>
             <div className="p-3 bg-neutral-950/60 border border-neutral-800/80 rounded-lg">
-              <span className="text-xs text-neutral-500 font-mono uppercase">{isHe ? 'רישיון נתונים' : 'License'}</span>
+              <span className="text-xs text-neutral-500 font-mono uppercase">{isHe ? 'רישיון' : 'License'}</span>
               <p className="text-sm font-semibold text-white truncate mt-1">
                 {selectedPreviewDataset.license.licenseType}
               </p>
@@ -252,72 +374,91 @@ export const DatasetManager: React.FC<DatasetManagerProps> = ({
             </div>
           </div>
 
-          {/* Table Data Preview */}
-          <div>
-            <h4 className="text-xs font-mono uppercase text-neutral-400 mb-2">
-              {isHe ? 'תצוגה מקדימה של נתונים (דגימת שורות)' : 'Data Inspection Preview (First Rows)'}
-            </h4>
-            <div className="overflow-x-auto border border-neutral-800 rounded-lg">
-              <table className="w-full text-left text-xs">
-                <thead className="bg-neutral-950 text-neutral-400 uppercase font-mono border-b border-neutral-800">
-                  <tr>
-                    {selectedPreviewDataset.columns.map((col) => (
-                      <th key={col} className="px-3 py-2 whitespace-nowrap">
-                        {col}
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-neutral-800/60 text-neutral-300 font-mono">
-                  {selectedPreviewDataset.previewRows.map((row, rIdx) => (
-                    <tr key={rIdx} className="hover:bg-neutral-800/30">
+          {selectedPreviewDataset.validationSummary?.parquetNote && (
+            <div className="p-3 bg-amber-950/40 border border-amber-700/60 rounded-lg text-xs font-mono text-amber-200">
+              {selectedPreviewDataset.validationSummary.parquetNote}
+            </div>
+          )}
+
+          <DatasetValidationPanel
+            dataset={selectedPreviewDataset}
+            onDatasetUpdated={onUploadDataset}
+          />
+
+          {selectedPreviewDataset.columns.length > 0 && (
+            <div>
+              <h4 className="text-xs font-mono uppercase text-neutral-400 mb-2">
+                {isHe ? 'תצוגה מקדימה של נתונים' : 'Data Inspection Preview (First Rows)'}
+              </h4>
+              <div className="overflow-x-auto border border-neutral-800 rounded-lg">
+                <table className="w-full text-left text-xs">
+                  <thead className="bg-neutral-950 text-neutral-400 uppercase font-mono border-b border-neutral-800">
+                    <tr>
                       {selectedPreviewDataset.columns.map((col) => (
-                        <td key={col} className="px-3 py-2 max-w-xs truncate" title={row[col]}>
-                          {row[col] || '—'}
-                        </td>
+                        <th key={col} className="px-3 py-2 whitespace-nowrap">
+                          {col}
+                        </th>
                       ))}
                     </tr>
-                  ))}
-                </tbody>
-              </table>
+                  </thead>
+                  <tbody className="divide-y divide-neutral-800/60 text-neutral-300 font-mono">
+                    {selectedPreviewDataset.previewRows.map((row, rIdx) => (
+                      <tr key={rIdx} className="hover:bg-neutral-800/30">
+                        {selectedPreviewDataset.columns.map((col) => (
+                          <td key={col} className="px-3 py-2 max-w-xs truncate" title={row[col]}>
+                            {row[col] || '—'}
+                          </td>
+                        ))}
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
             </div>
-          </div>
+          )}
         </div>
       )}
 
       {/* Upload Modal */}
       {isUploadOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 backdrop-blur-sm">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/80 overflow-y-auto">
           <div className="w-full max-w-xl bg-neutral-900 border border-neutral-700 rounded-2xl shadow-2xl p-6 space-y-4">
             <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
               <h3 className="text-lg font-bold text-white">
                 {isHe ? 'העלאת מאגר נתונים חדש' : 'Upload Training Dataset'}
               </h3>
-              <button
-                onClick={() => setIsUploadOpen(false)}
-                className="text-neutral-400 hover:text-white text-sm cursor-pointer"
-              >
+              <button onClick={() => setIsUploadOpen(false)} className="text-neutral-400 hover:text-white text-sm cursor-pointer">
                 ✕
               </button>
             </div>
 
             <form onSubmit={handleUploadSubmit} className="space-y-4">
-              <div>
-                <label className="block text-xs font-mono text-neutral-400 mb-1">
-                  {isHe ? 'שם המאגר' : 'Dataset Name'}
-                </label>
-                <input
-                  type="text"
-                  placeholder="e.g. enterprise_helpdesk_corpus.csv"
-                  value={customName}
-                  onChange={(e) => setCustomName(e.target.value)}
-                  className="w-full px-3 py-2 text-sm bg-neutral-950 border border-neutral-700 rounded-lg text-white focus:outline-none focus:border-amber-400 font-mono"
-                  required
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-mono text-neutral-400 mb-1">Dataset Name</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. helpdesk_corpus.csv"
+                    value={customName}
+                    onChange={(e) => setCustomName(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-700 rounded-lg text-white font-mono"
+                    required
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-mono text-neutral-400 mb-1">Declared License (optional)</label>
+                  <input
+                    type="text"
+                    placeholder="e.g. Apache-2.0, MIT, Proprietary"
+                    value={declaredLicense}
+                    onChange={(e) => setDeclaredLicense(e.target.value)}
+                    className="w-full px-3 py-2 text-xs bg-neutral-950 border border-neutral-700 rounded-lg text-white font-mono"
+                  />
+                </div>
               </div>
 
               <div className="grid grid-cols-3 gap-2">
-                {(['csv', 'parquet', 'jsonl'] as const).map((fmt) => (
+                {(['csv', 'jsonl', 'parquet'] as const).map((fmt) => (
                   <button
                     key={fmt}
                     type="button"
@@ -325,7 +466,7 @@ export const DatasetManager: React.FC<DatasetManagerProps> = ({
                     className={`py-1.5 text-xs font-mono uppercase rounded-lg border transition-colors cursor-pointer ${
                       customFormat === fmt
                         ? 'bg-amber-400/20 text-amber-300 border-amber-400/50'
-                        : 'bg-neutral-950 text-neutral-400 border-neutral-800 hover:border-neutral-700'
+                        : 'bg-neutral-950 text-neutral-400 border-neutral-800'
                     }`}
                   >
                     {fmt}
@@ -333,38 +474,41 @@ export const DatasetManager: React.FC<DatasetManagerProps> = ({
                 ))}
               </div>
 
-              {/* Dropzone */}
               <div
                 onDragOver={(e) => e.preventDefault()}
-                onDrop={handleFileDrop}
-                className="border-2 border-dashed border-neutral-700 hover:border-amber-400/60 rounded-xl p-6 text-center cursor-pointer transition-colors bg-neutral-950/40"
+                onDrop={(e) => {
+                  e.preventDefault();
+                  const f = e.dataTransfer.files[0];
+                  if (f) readSelectedFile(f);
+                }}
+                className="border-2 border-dashed border-neutral-700 hover:border-amber-400/60 rounded-xl p-5 text-center bg-neutral-950/40"
               >
-                <UploadCloud className="w-8 h-8 text-amber-400 mx-auto mb-2" />
-                <p className="text-sm font-medium text-neutral-200">
-                  {isHe ? 'גרור קובץ CSV או JSONL לכאן' : 'Drag & drop training file here'}
-                </p>
-                <p className="text-xs text-neutral-500 mt-1 font-mono">
-                  {isHe ? 'או לחץ לבחירת קובץ מקומי' : 'or select a file from disk'}
-                </p>
+                <UploadCloud className="w-7 h-7 text-amber-400 mx-auto mb-2" />
+                <p className="text-xs font-mono text-neutral-300">Drag & drop CSV or JSONL file here</p>
                 <input
                   type="file"
                   accept=".csv,.jsonl,.txt,.parquet"
-                  onChange={handleFileInputChange}
-                  className="mt-3 text-xs text-neutral-400 file:mr-2 file:py-1 file:px-3 file:rounded-md file:border-0 file:text-xs file:font-semibold file:bg-neutral-800 file:text-white hover:file:bg-neutral-700 cursor-pointer"
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    if (f) readSelectedFile(f);
+                  }}
+                  className="mt-2 text-xs text-neutral-400 cursor-pointer"
                 />
               </div>
 
-              {/* Paste preview text area */}
               <div>
                 <label className="block text-xs font-mono text-neutral-400 mb-1">
-                  {isHe ? 'או הדבק תוכן נתונים גולמי (שורות CSV / JSON)' : 'Or paste raw samples / records'}
+                  Or paste raw CSV / JSONL records
                 </label>
                 <textarea
                   rows={4}
-                  placeholder={`instruction,response,category\n"How do I reset my API key?","Navigate to Settings -> API Keys and click Invalidate.","Security"\n"Billing cycle query","Monthly invoices are generated on the 1st of each month.","Billing"`}
+                  placeholder={`prompt,completion\n"How do I rotate keys?","Generate a secondary key and revoke the legacy key."`}
                   value={customContent}
-                  onChange={(e) => setCustomContent(e.target.value)}
-                  className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
+                  onChange={(e) => {
+                    setCustomContentBase64(null);
+                    setCustomContent(e.target.value);
+                  }}
+                  className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white"
                 />
               </div>
 
@@ -374,13 +518,14 @@ export const DatasetManager: React.FC<DatasetManagerProps> = ({
                   onClick={() => setIsUploadOpen(false)}
                   className="px-4 py-2 text-xs font-medium text-neutral-400 hover:text-white cursor-pointer"
                 >
-                  {isHe ? 'ביטול' : 'Cancel'}
+                  Cancel
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-amber-400 hover:bg-amber-300 rounded-lg transition-colors cursor-pointer"
+                  disabled={uploading}
+                  className="px-4 py-2 text-xs font-semibold text-neutral-950 bg-amber-400 hover:bg-amber-300 rounded-lg cursor-pointer"
                 >
-                  {isHe ? 'אשר והתחל אימות' : 'Ingest & Verify'}
+                  {uploading ? 'Ingesting...' : 'Ingest & Scan'}
                 </button>
               </div>
             </form>

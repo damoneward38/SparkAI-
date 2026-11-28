@@ -1,479 +1,353 @@
-import React, { useState, useEffect, useRef } from 'react';
-import { DatasetRecord, LoraConfig, TrainingJob, Language, ModelRecord } from '../types';
-import { Cpu, Play, Square, CheckCircle2, Terminal, HardDrive, Zap, TrendingDown, ArrowRight } from 'lucide-react';
+import React, { useEffect, useRef, useState } from 'react';
+import { DatasetRecord, Language, LoraConfig, ModelRecord, TrainingJob } from '../types';
+import { apiFetch } from '../lib/api';
+import { AlertTriangle, Cpu, Play, Square } from 'lucide-react';
+import { TrainingJobMonitor } from './TrainingJobMonitor';
 
 interface TrainingStudioProps {
-  dataset: DatasetRecord;
-  onTrainingComplete: (newModel: ModelRecord) => void;
+  dataset: DatasetRecord | undefined;
+  onJobUpdated?: () => void;
+  onTrainingComplete: (model: ModelRecord) => void;
   onOpenPlayground: (modelId: string) => void;
+  onNavigateToPrep: (datasetId: string) => void;
   lang: Language;
 }
 
 export const TrainingStudio: React.FC<TrainingStudioProps> = ({
   dataset,
+  onJobUpdated,
   onTrainingComplete,
   onOpenPlayground,
+  onNavigateToPrep,
   lang,
 }) => {
   const isHe = lang === 'he';
 
-  // LoRA Hyperparameter state
-  const [baseModel, setBaseModel] = useState<LoraConfig['baseModel']>('llama-3-8b');
-  const [rank, setRank] = useState<number>(16);
-  const [alpha, setAlpha] = useState<number>(32);
-  const [learningRate, setLearningRate] = useState<number>(0.0002);
-  const [epochs, setEpochs] = useState<number>(3);
-  const [batchSize, setBatchSize] = useState<number>(8);
-  const [quantization, setQuantization] = useState<LoraConfig['quantization']>('4-bit (QLoRA)');
+  const [baseModel, setBaseModel] = useState<LoraConfig['baseModel']>('spark-cpu-lora-1m');
+  const [rank, setRank] = useState<number>(8);
+  const [alpha, setAlpha] = useState<number>(16);
+  const [learningRate, setLearningRate] = useState<number>(0.01);
+  const [epochs, setEpochs] = useState<number>(4);
+  const [batchSize, setBatchSize] = useState<number>(4);
+  const [modelName, setModelName] = useState<string>('');
 
-  // Job Execution State
-  const [isTraining, setIsTraining] = useState<boolean>(false);
-  const [isFinished, setIsFinished] = useState<boolean>(false);
-  const [currentStep, setCurrentStep] = useState<number>(0);
-  const [totalSteps] = useState<number>(900);
-  const [currentEpoch, setCurrentEpoch] = useState<number>(1);
-  const [lossData, setLossData] = useState<{ step: number; loss: number }[]>([]);
-  const [logs, setLogs] = useState<string[]>([]);
-  const [completedModelRecord, setCompletedModelRecord] = useState<ModelRecord | null>(null);
+  const [jobs, setJobs] = useState<TrainingJob[]>([]);
+  const [activeJob, setActiveJob] = useState<TrainingJob | null>(null);
+  const [starting, setStarting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const completedNotifiedRef = useRef<Set<string>>(new Set());
 
-  const logsEndRef = useRef<HTMLDivElement>(null);
+  const loadJobs = async () => {
+    try {
+      const res = await apiFetch<{ jobs: TrainingJob[] }>('/api/training/jobs');
+      setJobs(res.jobs);
+      if (res.jobs.length > 0 && !activeJob) {
+        setActiveJob(res.jobs[0]);
+      }
+    } catch {
+      // ignore if signed out
+    }
+  };
 
-  // Auto-scroll terminal logs
   useEffect(() => {
-    logsEndRef.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [logs]);
+    loadJobs();
+  }, []);
 
-  // Training simulation loop
+  // Poll active job while queued/running
   useEffect(() => {
-    let interval: NodeJS.Timeout;
-
-    if (isTraining && currentStep < totalSteps) {
-      interval = setInterval(() => {
-        setCurrentStep((prev) => {
-          const next = prev + 15;
-          const progressRatio = next / totalSteps;
-          const currentEp = Math.min(epochs, Math.floor(progressRatio * epochs) + 1);
-          setCurrentEpoch(currentEp);
-
-          // Synthetic exponential decay loss with realistic stochastic flutter
-          const baseDecay = 2.45 * Math.exp(-progressRatio * 2.3);
-          const noise = (Math.random() - 0.5) * 0.08;
-          const currentLossVal = Math.max(0.28, +(baseDecay + 0.35 + noise).toFixed(4));
-
-          setLossData((prevLoss) => [...prevLoss, { step: next, loss: currentLossVal }]);
-
-          // Append contextual logs at milestones
-          if (next === 15) {
-            setLogs((l) => [
-              ...l,
-              `[${new Date().toISOString().slice(11, 19)}] [SPARK-INFRA] Worker ecs-gpu-node-09 claimed job. Mount: ${dataset.location}`,
-              `[${new Date().toISOString().slice(11, 19)}] [PEFT] Attached LoRA adapter (r=${rank}, alpha=${alpha}) to ${baseModel.toUpperCase()}`,
-            ]);
-          } else if (next % 150 === 0) {
-            setLogs((l) => [
-              ...l,
-              `[${new Date().toISOString().slice(11, 19)}] [EPOCH ${currentEp}/${epochs}] Step ${next}/${totalSteps} | Loss: ${currentLossVal} | Throughput: 1,480 tok/s | VRAM: 38.4 GB`,
-            ]);
-          }
-
-          if (next >= totalSteps) {
-            setIsTraining(false);
-            setIsFinished(true);
-
-            const modelId = `mdl-${baseModel.replace(/[^a-zA-Z0-9]/g, '')}-${Date.now().toString().slice(-4)}`;
-            const modelName = `spark-${baseModel}-${dataset.name.replace(/\.[^/.]+$/, '').slice(0, 12)}-v1`;
-
-            const finishedRecord: ModelRecord = {
-              id: modelId,
-              name: modelName,
-              version: '1.0.0',
-              datasetId: dataset.id,
-              datasetName: dataset.name,
-              baseModel:
-                baseModel === 'llama-3-8b'
-                  ? 'Meta-Llama-3-8B-Instruct'
-                  : baseModel === 'mistral-7b'
-                  ? 'Mistral-7B-Instruct-v0.3'
-                  : baseModel === 'phi-3-mini'
-                  ? 'Microsoft-Phi-3-Mini-4k'
-                  : 'Google-Gemma-2-9B',
-              checkpointS3: `s3://sparkai-checkpoints/${modelName}/adapter_model.safetensors`,
-              digestSha256: `sha256:${Math.random().toString(36).substring(2, 15)}${Math.random().toString(36).substring(2, 15)}`,
-              status: 'ready',
-              evalScore: {
-                mmluDelta: '+8.9% Knowledge Elev',
-                toxicityReduction: '-96.4% Shield Pass',
-                domainAccuracy: '96.8% In-Domain Acc',
-                latencyMs: 135,
-              },
-              createdAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
-              lastUsedAt: new Date().toISOString().replace('T', ' ').slice(0, 19),
-            };
-
-            setCompletedModelRecord(finishedRecord);
-            onTrainingComplete(finishedRecord);
-
-            setLogs((l) => [
-              ...l,
-              `[${new Date().toISOString().slice(11, 19)}] [CHECKPOINT] Checkpoint serialized -> ${finishedRecord.checkpointS3}`,
-              `[${new Date().toISOString().slice(11, 19)}] [EVAL] Automated safety tests passed: 96.8% accuracy, 0 toxic regressions.`,
-              `[${new Date().toISOString().slice(11, 19)}] [REGISTRY] Registered new immutable model weights: ${modelName}`,
-            ]);
-          }
-
-          return next;
-        });
-      }, 180);
+    if (!activeJob) return;
+    if (!['queued', 'validating', 'training', 'checkpointing', 'evaluating'].includes(activeJob.status)) {
+      return;
     }
 
-    return () => clearInterval(interval);
-  }, [isTraining, currentStep, totalSteps, epochs, baseModel, dataset, rank, alpha, onTrainingComplete]);
+    const timer = setInterval(async () => {
+      try {
+        const res = await apiFetch<{ job: TrainingJob }>(`/api/training/jobs/${activeJob.id}`);
+        setActiveJob(res.job);
+        if (res.job.status === 'completed' && res.job.modelId && !completedNotifiedRef.current.has(res.job.id)) {
+          completedNotifiedRef.current.add(res.job.id);
+          const mRes = await apiFetch<{ model: ModelRecord }>(`/api/models/${res.job.modelId}`);
+          onTrainingComplete(mRes.model);
+          onJobUpdated?.();
+          loadJobs();
+        } else if (['failed', 'cancelled'].includes(res.job.status)) {
+          onJobUpdated?.();
+          loadJobs();
+        }
+      } catch {
+        // ignore transient poll error
+      }
+    }, 350);
 
-  const handleStartTraining = () => {
-    setIsTraining(true);
-    setIsFinished(false);
-    setCurrentStep(0);
-    setLossData([]);
-    setLogs([
-      `[${new Date().toISOString().slice(11, 19)}] [SPARK-BOOT] Initializing Fine-Tuning as a Service (FTaaS)...`,
-      `[${new Date().toISOString().slice(11, 19)}] [VALIDATION] PII scan verified: ${dataset.sanitized ? 'Sanitized' : 'Direct Pass'}`,
-      `[${new Date().toISOString().slice(11, 19)}] [GPU] Requesting 1x NVIDIA A100-SXM4-80GB on AWS ECS Cluster...`,
-    ]);
+    return () => clearInterval(timer);
+  }, [activeJob?.id, activeJob?.status]);
+
+  if (!dataset) {
+    return (
+      <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-8 text-center text-sm font-mono text-neutral-400">
+        {isHe
+          ? 'בחר, הכן ואשר מאגר נתונים לפני הפעלת אימון LoRA.'
+          : 'Select, prepare, and approve a dataset in Steps 1–3 before starting a training job.'}
+      </div>
+    );
+  }
+
+  const hasPreparedSplits = Boolean(dataset.versions?.some((v) => Boolean(v.splitSummary)));
+  const isApproved = Boolean(dataset.approvedForTraining);
+  const canLaunch = hasPreparedSplits && isApproved;
+  const isJobRunning =
+    activeJob !== null &&
+    ['queued', 'validating', 'training', 'checkpointing', 'evaluating'].includes(activeJob.status);
+
+  const handleLaunchTraining = async () => {
+    setStarting(true);
+    setErrorMsg(null);
+    try {
+      const payload: Partial<LoraConfig> & { datasetId: string; modelName?: string } = {
+        datasetId: dataset.id,
+        modelName: modelName.trim() || undefined,
+        baseModel,
+        rank,
+        alpha,
+        learningRate,
+        epochs,
+        batchSize,
+        quantization: 'fp32-cpu',
+        targetModules: ['q_proj', 'v_proj'],
+      };
+      const res = await apiFetch<{ job: TrainingJob }>('/api/training/jobs', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+      setActiveJob(res.job);
+      loadJobs();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to launch training job.');
+    } finally {
+      setStarting(false);
+    }
   };
 
-  const handleStopTraining = () => {
-    setIsTraining(false);
-    setLogs((l) => [...l, `[${new Date().toISOString().slice(11, 19)}] [ABORT] Worker halted by user.`]);
+  const handleCancelJob = async () => {
+    if (!activeJob) return;
+    try {
+      const res = await apiFetch<{ job: TrainingJob }>(`/api/training/jobs/${activeJob.id}/cancel`, {
+        method: 'POST',
+      });
+      setActiveJob(res.job);
+      onJobUpdated?.();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Failed to cancel job.');
+    }
   };
 
-  // SVG Chart Dimensions
-  const chartW = 560;
-  const chartH = 160;
-  const maxLoss = 3.0;
-  const minLoss = 0.0;
-
-  const getPointsString = () => {
-    if (lossData.length === 0) return '';
-    return lossData
-      .map((pt, i) => {
-        const x = (pt.step / totalSteps) * chartW;
-        const y = chartH - ((pt.loss - minLoss) / (maxLoss - minLoss)) * chartH;
-        return `${x},${y}`;
-      })
-      .join(' ');
+  const handleRetryJob = async () => {
+    if (!activeJob) return;
+    setErrorMsg(null);
+    try {
+      const res = await apiFetch<{ job: TrainingJob }>(`/api/training/jobs/${activeJob.id}/retry`, {
+        method: 'POST',
+      });
+      setActiveJob(res.job);
+      loadJobs();
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Retry failed.');
+    }
   };
 
   return (
     <div className="space-y-6">
-      {/* Top Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-neutral-800 pb-5">
         <div>
-          <div className="flex items-center gap-2 text-xs font-mono text-neutral-400">
+          <div className="flex flex-wrap items-center gap-2 text-xs font-mono text-neutral-400">
             <span>{dataset.name}</span>
             <span aria-hidden="true">·</span>
-            <span className="text-amber-400">{(dataset.tokenCount / 1000000).toFixed(2)}M Tokens</span>
+            <span className="text-amber-400">{dataset.tokenCount.toLocaleString()} Tokens</span>
+            <span aria-hidden="true">·</span>
+            <span>Runtime: CPU LoRA Factorized Trainer (CUDA GPU: NOT AVAILABLE)</span>
           </div>
           <h2 className="text-xl font-bold text-white tracking-tight mt-1">
-            {isHe ? 'סטודיו כוונון עדין LoRA / PEFT' : 'Fine-Tuning as a Service (FTaaS) Studio'}
+            {isHe ? 'סטודיו אימון LoRA אמיתי על מעבד (CPU)' : 'Real CPU LoRA Factorized Training Studio'}
           </h2>
           <p className="text-sm text-neutral-400 mt-1">
             {isHe
-              ? 'אימון מתאמי LoRA קלי-משקל על גבי כרטיסי GPU ייעודיים. חסכון של פי 10 בעלויות עם טלמטריה מלאה.'
-              : 'Configure parameter-efficient LoRA weights. Stream live loss curves, GPU memory, and checkpoint generation.'}
+              ? 'מאמן מטריצות A/B על גבי פיצול האימון האמיתי מהדיסק ושומר קובץ משקלים חתום ב-SHA-256.'
+              : 'Trains low-rank A[V×r]·B[r×V] next-token matrices over your persisted train.jsonl & val.jsonl splits and writes SHA-256 adapter weights.'}
           </p>
         </div>
 
-        {/* Training Action Button */}
-        <div>
-          {!isTraining ? (
+        <div className="flex items-center gap-2">
+          {!isJobRunning ? (
             <button
-              onClick={handleStartTraining}
-              disabled={isTraining}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-neutral-950 bg-amber-400 hover:bg-amber-300 rounded-lg shadow-md shadow-amber-500/10 transition-all cursor-pointer whitespace-nowrap active:scale-95"
+              type="button"
+              onClick={handleLaunchTraining}
+              disabled={starting || !canLaunch}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-neutral-950 bg-amber-400 hover:bg-amber-300 disabled:opacity-40 disabled:cursor-not-allowed rounded-lg transition-all cursor-pointer whitespace-nowrap"
             >
               <Play className="w-4 h-4 fill-current" />
-              <span>{isFinished ? (isHe ? 'אימון מחדש' : 'Retrain Model') : (isHe ? 'הפעל אימון LoRA' : 'Launch LoRA Training Job')}</span>
+              <span>{starting ? 'Dispatching...' : 'Launch CPU LoRA Training'}</span>
             </button>
           ) : (
             <button
-              onClick={handleStopTraining}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-rose-300 bg-rose-950/80 hover:bg-rose-900 border border-rose-700 rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+              type="button"
+              onClick={handleCancelJob}
+              className="inline-flex items-center gap-2 px-5 py-2.5 text-xs font-semibold text-rose-300 bg-rose-950/80 hover:bg-rose-900 border border-rose-700 rounded-lg cursor-pointer"
             >
               <Square className="w-4 h-4 fill-current" />
-              <span>{isHe ? 'עצור אימון' : 'Halt Worker'}</span>
+              <span>Cancel Job</span>
             </button>
           )}
         </div>
       </div>
 
-      {/* Main Grid: Left = LoRA Config Form, Right = Live Telemetry & Graph */}
+      {(!hasPreparedSplits || !isApproved) && (
+        <div className="p-4 bg-amber-950/40 border border-amber-700/60 rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs font-mono text-amber-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="w-4 h-4 text-amber-400 shrink-0" />
+            <span>
+              {!hasPreparedSplits
+                ? 'Dataset must be prepared into train/val/test splits (Stage 7) and explicitly approved (Stage 8) before starting training.'
+                : 'Dataset splits exist, but Stage 8 Dataset Approval is still required before launching training.'}
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => onNavigateToPrep(dataset.id)}
+            className="px-3 py-1.5 bg-amber-400 text-neutral-950 font-bold rounded cursor-pointer shrink-0"
+          >
+            Go to Step 3: Prep & Approval Gate
+          </button>
+        </div>
+      )}
+
+      {errorMsg && (
+        <div className="p-3 bg-rose-950/60 border border-rose-700 rounded-xl text-xs font-mono text-rose-200">
+          {errorMsg}
+        </div>
+      )}
+
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        {/* Left Column: Hyperparameters */}
-        <div className="lg:col-span-5 bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-4">
-          <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
-            <h3 className="text-sm font-bold text-white font-mono flex items-center gap-2">
-              <Cpu className="w-4 h-4 text-amber-400" />
-              <span>{isHe ? 'הגדרות מתאם LoRA' : 'LoRA Hyperparameters'}</span>
-            </h3>
-            <span className="text-xs text-neutral-500 font-mono">PEFT v0.12</span>
-          </div>
+        <div className="lg:col-span-5 space-y-4">
+          <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-neutral-800 pb-3">
+              <h3 className="text-sm font-bold text-white font-mono flex items-center gap-2">
+                <Cpu className="w-4 h-4 text-amber-400" />
+                <span>Stage 9–10: Model & LoRA Config</span>
+              </h3>
+              <span className="text-xs text-neutral-400 font-mono">fp32-cpu</span>
+            </div>
 
-          {/* Foundation Model Choice */}
-          <div>
-            <label className="block text-xs font-mono text-neutral-400 mb-1">
-              {isHe ? 'מודל בסיס (Foundation Base)' : 'Base Foundation Model'}
-            </label>
-            <select
-              value={baseModel}
-              onChange={(e) => setBaseModel(e.target.value as LoraConfig['baseModel'])}
-              disabled={isTraining}
-              className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
-            >
-              <option value="llama-3-8b">Meta-Llama-3-8B-Instruct (8.0B)</option>
-              <option value="mistral-7b">Mistral-7B-Instruct-v0.3 (7.2B)</option>
-              <option value="phi-3-mini">Microsoft-Phi-3-Mini-4k (3.8B)</option>
-              <option value="gemma-2-9b">Google-Gemma-2-9B-It (9.2B)</option>
-            </select>
-          </div>
-
-          {/* LoRA Rank r & Alpha */}
-          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="block text-xs font-mono text-neutral-400 mb-1">
-                {isHe ? 'LoRA Rank (r)' : 'LoRA Rank (r)'}
-              </label>
+              <label className="block text-xs font-mono text-neutral-400 mb-1">Model Name (optional)</label>
+              <input
+                type="text"
+                placeholder="auto-generated if blank"
+                value={modelName}
+                onChange={(e) => setModelName(e.target.value)}
+                disabled={isJobRunning}
+                className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white"
+              />
+            </div>
+
+            <div>
+              <label className="block text-xs font-mono text-neutral-400 mb-1">Architecture / Target Profile</label>
               <select
-                value={rank}
-                onChange={(e) => setRank(Number(e.target.value))}
-                disabled={isTraining}
-                className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
+                value={baseModel}
+                onChange={(e) => setBaseModel(e.target.value as LoraConfig['baseModel'])}
+                disabled={isJobRunning}
+                className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white"
               >
-                <option value={4}>r = 4 (Minimal)</option>
-                <option value={8}>r = 8 (Fast)</option>
-                <option value={16}>r = 16 (Balanced)</option>
-                <option value={32}>r = 32 (Deep)</option>
-                <option value={64}>r = 64 (Dense)</option>
+                <option value="spark-cpu-lora-1m">Spark-CPU-LoRA-1M (Native Factorized Adapter)</option>
+                <option value="llama-3-8b">Llama-3-8B Adapter Profile (CPU Matrix Export)</option>
+                <option value="mistral-7b">Mistral-7B Adapter Profile (CPU Matrix Export)</option>
+                <option value="phi-3-mini">Phi-3-Mini Adapter Profile (CPU Matrix Export)</option>
               </select>
             </div>
-            <div>
-              <label className="block text-xs font-mono text-neutral-400 mb-1">
-                {isHe ? 'LoRA Alpha (α)' : 'LoRA Alpha (α)'}
-              </label>
-              <select
-                value={alpha}
-                onChange={(e) => setAlpha(Number(e.target.value))}
-                disabled={isTraining}
-                className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
-              >
-                <option value={16}>α = 16</option>
-                <option value={32}>α = 32 (Standard 2x)</option>
-                <option value={64}>α = 64</option>
-              </select>
-            </div>
-          </div>
 
-          {/* Epochs & Batch Size */}
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="block text-xs font-mono text-neutral-400 mb-1">
-                {isHe ? 'תקופות אימון (Epochs)' : 'Epochs'}
-              </label>
-              <select
-                value={epochs}
-                onChange={(e) => setEpochs(Number(e.target.value))}
-                disabled={isTraining}
-                className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
-              >
-                <option value={1}>1 Epoch</option>
-                <option value={2}>2 Epochs</option>
-                <option value={3}>3 Epochs (Optimal)</option>
-                <option value={5}>5 Epochs</option>
-              </select>
-            </div>
-            <div>
-              <label className="block text-xs font-mono text-neutral-400 mb-1">
-                {isHe ? 'גודל אצווה (Batch Size)' : 'Batch Size'}
-              </label>
-              <select
-                value={batchSize}
-                onChange={(e) => setBatchSize(Number(e.target.value))}
-                disabled={isTraining}
-                className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white focus:outline-none focus:border-amber-400"
-              >
-                <option value={4}>4 per GPU</option>
-                <option value={8}>8 per GPU</option>
-                <option value={16}>16 per GPU</option>
-              </select>
-            </div>
-          </div>
-
-          {/* Quantization & Target Modules */}
-          <div>
-            <label className="block text-xs font-mono text-neutral-400 mb-1">
-              {isHe ? 'קוונטיזציה (Quantization)' : 'Quantization Mode'}
-            </label>
-            <div className="grid grid-cols-3 gap-2">
-              {(['4-bit (QLoRA)', '8-bit', 'fp16'] as const).map((q) => (
-                <button
-                  key={q}
-                  type="button"
-                  onClick={() => setQuantization(q)}
-                  disabled={isTraining}
-                  className={`py-1.5 text-xs font-mono rounded-lg border transition-colors cursor-pointer ${
-                    quantization === q
-                      ? 'bg-amber-400/20 text-amber-300 border-amber-400/50'
-                      : 'bg-neutral-950 text-neutral-400 border-neutral-800 hover:border-neutral-700'
-                  }`}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-xs font-mono text-neutral-400 mb-1">LoRA Rank (r)</label>
+                <select
+                  value={rank}
+                  onChange={(e) => setRank(Number(e.target.value))}
+                  disabled={isJobRunning}
+                  className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white"
                 >
-                  {q}
-                </button>
-              ))}
+                  <option value={4}>r = 4</option>
+                  <option value={8}>r = 8</option>
+                  <option value={16}>r = 16</option>
+                  <option value={32}>r = 32</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-mono text-neutral-400 mb-1">LoRA Alpha (α)</label>
+                <select
+                  value={alpha}
+                  onChange={(e) => setAlpha(Number(e.target.value))}
+                  disabled={isJobRunning}
+                  className="w-full px-3 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white"
+                >
+                  <option value={8}>α = 8</option>
+                  <option value={16}>α = 16</option>
+                  <option value={32}>α = 32</option>
+                </select>
+              </div>
             </div>
-          </div>
 
-          <div className="pt-2 text-xs font-mono text-neutral-500 border-t border-neutral-800">
-            <span>Target Modules: </span>
-            <span className="text-neutral-400">q_proj, v_proj, k_proj, o_proj</span>
+            <div className="grid grid-cols-3 gap-2">
+              <div>
+                <label className="block text-xs font-mono text-neutral-400 mb-1">Epochs</label>
+                <select
+                  value={epochs}
+                  onChange={(e) => setEpochs(Number(e.target.value))}
+                  disabled={isJobRunning}
+                  className="w-full px-2 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white"
+                >
+                  <option value={2}>2</option>
+                  <option value={4}>4</option>
+                  <option value={6}>6</option>
+                  <option value={8}>8</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-mono text-neutral-400 mb-1">Batch Size</label>
+                <select
+                  value={batchSize}
+                  onChange={(e) => setBatchSize(Number(e.target.value))}
+                  disabled={isJobRunning}
+                  className="w-full px-2 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white"
+                >
+                  <option value={2}>2</option>
+                  <option value={4}>4</option>
+                  <option value={8}>8</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-xs font-mono text-neutral-400 mb-1">LR</label>
+                <select
+                  value={learningRate}
+                  onChange={(e) => setLearningRate(Number(e.target.value))}
+                  disabled={isJobRunning}
+                  className="w-full px-2 py-2 text-xs font-mono bg-neutral-950 border border-neutral-700 rounded-lg text-white"
+                >
+                  <option value={0.005}>0.005</option>
+                  <option value={0.01}>0.01</option>
+                  <option value={0.02}>0.02</option>
+                </select>
+              </div>
+            </div>
           </div>
         </div>
 
-        {/* Right Column: Live Monitor & Loss Graph */}
-        <div className="lg:col-span-7 space-y-4">
-          {/* Telemetry Strip */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-left">
-            <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl">
-              <span className="text-xs text-neutral-500 font-mono uppercase">{isHe ? 'התקדמות' : 'Progress'}</span>
-              <p className="text-lg font-bold text-white font-mono tabular-nums">
-                {Math.round((currentStep / totalSteps) * 100)}%
-              </p>
-              <span className="text-xs text-neutral-400 font-mono">
-                {currentStep}/{totalSteps} steps
-              </span>
-            </div>
-
-            <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl">
-              <span className="text-xs text-neutral-500 font-mono uppercase">{isHe ? 'ערך אובדן (Loss)' : 'Current Loss'}</span>
-              <p className="text-lg font-bold text-amber-400 font-mono tabular-nums">
-                {lossData.length > 0 ? lossData[lossData.length - 1].loss.toFixed(4) : '2.4500'}
-              </p>
-              <span className="text-xs text-emerald-400 font-mono flex items-center gap-1">
-                <TrendingDown className="w-3 h-3" />
-                <span>Converging</span>
-              </span>
-            </div>
-
-            <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl">
-              <span className="text-xs text-neutral-500 font-mono uppercase">{isHe ? 'זיכרון VRAM' : 'GPU VRAM'}</span>
-              <p className="text-lg font-bold text-white font-mono tabular-nums">
-                {isTraining ? '38.4 GB' : '0.0 GB'}
-              </p>
-              <span className="text-xs text-neutral-400 font-mono">/ 80.0 GB SXM4</span>
-            </div>
-
-            <div className="p-3 bg-neutral-900 border border-neutral-800 rounded-xl">
-              <span className="text-xs text-neutral-500 font-mono uppercase">{isHe ? 'מהירות עיבוד' : 'Throughput'}</span>
-              <p className="text-lg font-bold text-white font-mono tabular-nums">
-                {isTraining ? '1,480' : '0'} <span className="text-xs font-normal text-neutral-400">tok/s</span>
-              </p>
-              <span className="text-xs text-neutral-400 font-mono">284 TFLOPS</span>
-            </div>
-          </div>
-
-          {/* Dynamic SVG Loss Chart */}
-          <div className="bg-neutral-900 border border-neutral-800 rounded-xl p-4">
-            <div className="flex items-center justify-between mb-2">
-              <h4 className="text-xs font-mono uppercase text-neutral-400">
-                {isHe ? 'עקומת דעיכת אובדן אימון (Training Loss Curve)' : 'Training Loss Convergence Curve'}
-              </h4>
-              <span className="text-xs font-mono text-neutral-500">
-                Epoch {currentEpoch} of {epochs}
-              </span>
-            </div>
-
-            <div className="w-full bg-neutral-950 border border-neutral-800/80 rounded-lg p-2 h-44 relative flex items-center justify-center">
-              {lossData.length > 0 ? (
-                <svg
-                  viewBox={`0 0 ${chartW} ${chartH}`}
-                  className="w-full h-full overflow-visible"
-                  preserveAspectRatio="none"
-                >
-                  {/* Grid lines */}
-                  <line x1="0" y1={chartH * 0.25} x2={chartW} y2={chartH * 0.25} stroke="#27272a" strokeDasharray="4" />
-                  <line x1="0" y1={chartH * 0.5} x2={chartW} y2={chartH * 0.5} stroke="#27272a" strokeDasharray="4" />
-                  <line x1="0" y1={chartH * 0.75} x2={chartW} y2={chartH * 0.75} stroke="#27272a" strokeDasharray="4" />
-
-                  {/* Polyline */}
-                  <polyline
-                    fill="none"
-                    stroke="#f59e0b"
-                    strokeWidth="2.5"
-                    strokeLinecap="round"
-                    strokeLinejoin="round"
-                    points={getPointsString()}
-                  />
-                </svg>
-              ) : (
-                <div className="text-center text-xs font-mono text-neutral-500">
-                  {isHe
-                    ? 'לחץ על "הפעל אימון LoRA" לצפייה בעקומת האובדן בזמן אמת'
-                    : 'Click "Launch LoRA Training Job" to view real-time loss convergence'}
-                </div>
-              )}
-            </div>
-          </div>
-
-          {/* Worker Terminal Console */}
-          <div className="bg-neutral-950 border border-neutral-800 rounded-xl p-4">
-            <div className="flex items-center justify-between border-b border-neutral-800 pb-2 mb-2">
-              <div className="flex items-center gap-2 text-xs font-mono text-neutral-400">
-                <Terminal className="w-3.5 h-3.5 text-amber-400" />
-                <span>ECS Worker Console · task/spark-trainer-a100</span>
-              </div>
-              <span className="text-xs font-mono text-neutral-500">us-east-1</span>
-            </div>
-
-            <div className="h-32 overflow-y-auto space-y-1 text-xs font-mono text-neutral-300">
-              {logs.map((log, i) => (
-                <div key={i} className="leading-relaxed">
-                  {log.includes('[ERROR]') ? (
-                    <span className="text-rose-400">{log}</span>
-                  ) : log.includes('[CHECKPOINT]') ? (
-                    <span className="text-emerald-400 font-semibold">{log}</span>
-                  ) : log.includes('[PEFT]') ? (
-                    <span className="text-amber-400">{log}</span>
-                  ) : (
-                    log
-                  )}
-                </div>
-              ))}
-              <div ref={logsEndRef} />
-            </div>
-          </div>
-
-          {/* Completion Card */}
-          {isFinished && completedModelRecord && (
-            <div className="p-4 bg-emerald-950/40 border border-emerald-600/40 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-3">
-              <div className="flex items-center gap-3">
-                <CheckCircle2 className="w-6 h-6 text-emerald-400 shrink-0" />
-                <div>
-                  <h4 className="text-sm font-bold text-white font-mono">
-                    {completedModelRecord.name}
-                  </h4>
-                  <p className="text-xs text-neutral-300 mt-0.5 font-mono">
-                    {isHe ? 'המודל חתום, מאומת ונשמר במרשם המודלים' : 'Model weights verified, signed and ready for inference.'}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                onClick={() => onOpenPlayground(completedModelRecord.id)}
-                className="inline-flex items-center gap-2 px-4 py-2 text-xs font-semibold text-neutral-950 bg-amber-400 hover:bg-amber-300 rounded-lg shadow-sm transition-colors cursor-pointer whitespace-nowrap"
-              >
-                <span>{isHe ? 'בדוק בהסקה חיה' : 'Test in Live Playground'}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
-            </div>
-          )}
+        <div className="lg:col-span-7">
+          <TrainingJobMonitor
+            activeJob={activeJob}
+            jobs={jobs}
+            defaultEpochs={epochs}
+            onSelectJob={setActiveJob}
+            onRetryJob={handleRetryJob}
+            onOpenPlayground={onOpenPlayground}
+          />
         </div>
       </div>
     </div>
